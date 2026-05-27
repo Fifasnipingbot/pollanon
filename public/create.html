@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Poll — PollAnon</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a href="/" class="brand">Poll<span>Anon</span></a>
+
+  <!-- ── Creation form ──────────────────────────────────────────────── -->
+  <div id="form-view" class="card">
+    <h1>Create a poll</h1>
+    <p class="subtitle">No account needed. Results stay hidden until you close the poll.</p>
+
+    <div class="form-group">
+      <label for="title">Poll question *</label>
+      <input type="text" id="title" placeholder="What should we do on Friday?" maxlength="200" autocomplete="off">
+    </div>
+
+    <div class="form-group">
+      <label for="description">Description <span class="label-opt">(optional)</span></label>
+      <textarea id="description" placeholder="Add context or instructions for voters…" maxlength="500"></textarea>
+    </div>
+
+    <div class="form-group">
+      <label>Vote type</label>
+      <div class="radio-group">
+        <div class="radio-card">
+          <input type="radio" name="vote_type" id="type-yesno" value="yes_no" checked>
+          <label for="type-yesno">
+            Yes / No
+            <small>Simple for/against</small>
+          </label>
+        </div>
+        <div class="radio-card">
+          <input type="radio" name="vote_type" id="type-multi" value="multiple">
+          <label for="type-multi">
+            Multiple choice
+            <small>Custom options</small>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- shown only for multiple choice -->
+    <div id="options-section" class="form-group" style="display:none">
+      <label>Options <span class="label-opt">(min 2, max 10)</span></label>
+      <div class="option-list" id="option-list">
+        <!-- rows injected by JS -->
+      </div>
+      <button type="button" class="add-option-btn" id="add-btn" onclick="addOption()">+ Add option</button>
+    </div>
+
+    <div class="form-group">
+      <label>Auto-close timer <span class="label-opt">(optional)</span></label>
+      <div class="timer-row">
+        <input type="number" id="hours" placeholder="0" min="0" max="720" inputmode="numeric">
+        <span class="timer-sep">h</span>
+        <input type="number" id="minutes" placeholder="0" min="0" max="59" inputmode="numeric">
+        <span class="timer-sep">m</span>
+      </div>
+      <p class="text-sm text-muted mt-1">Leave blank for no auto-close. You can still close manually at any time.</p>
+    </div>
+
+    <div id="create-error" class="alert alert-error" style="display:none"></div>
+
+    <button class="btn btn-primary" id="create-btn" onclick="createPoll()">Create Poll</button>
+  </div>
+
+  <!-- ── Success state ──────────────────────────────────────────────── -->
+  <div id="success-view" class="card" style="display:none">
+    <h1>Poll created!</h1>
+    <p class="subtitle">Share the code or voter link. Results are hidden until you close the poll.</p>
+
+    <label style="text-align:center;display:block;color:#9ca3af;margin-bottom:0.125rem">Join code</label>
+    <div class="code-display" id="success-code"></div>
+
+    <div class="form-group">
+      <label>Voter link — share this with participants</label>
+      <div class="copy-row">
+        <input type="text" id="voter-link" readonly>
+        <button class="btn btn-secondary btn-sm" onclick="copyField('voter-link', this)">Copy</button>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>
+        Your creator link
+        <span class="label-warning"> — keep this private!</span>
+      </label>
+      <div class="copy-row">
+        <input type="text" id="creator-link" readonly>
+        <button class="btn btn-secondary btn-sm" onclick="copyField('creator-link', this)">Copy</button>
+      </div>
+      <p class="text-sm text-muted mt-1">This link lets you close the poll and view results. Save it somewhere safe.</p>
+    </div>
+
+    <div class="stack mt-2">
+      <a id="manage-btn" href="#" class="btn btn-primary">Go to Poll Manager</a>
+      <a href="/" class="btn btn-secondary">Back to Home</a>
+    </div>
+  </div>
+
+  <script>
+    const LABELS = 'ABCDEFGHIJ';
+
+    // ── Vote type toggle ─────────────────────────────────────────────
+    document.querySelectorAll('input[name="vote_type"]').forEach(r => {
+      r.addEventListener('change', () => {
+        document.getElementById('options-section').style.display =
+          r.value === 'multiple' ? 'block' : 'none';
+      });
+    });
+
+    // ── Option builder ───────────────────────────────────────────────
+    let optCount = 0;
+
+    function buildRow(idx) {
+      const row = document.createElement('div');
+      row.className = 'option-row';
+      row.dataset.idx = idx;
+      row.innerHTML = `
+        <span class="option-label">${LABELS[idx]}</span>
+        <input type="text" placeholder="Option ${LABELS[idx]}" maxlength="100" autocomplete="off">
+        <button type="button" class="remove-btn" onclick="removeOption(this)" title="Remove option">×</button>
+      `;
+      return row;
+    }
+
+    function addOption() {
+      if (optCount >= 10) return;
+      document.getElementById('option-list').appendChild(buildRow(optCount++));
+      document.getElementById('add-btn').style.display = optCount >= 10 ? 'none' : '';
+      refreshLabels();
+    }
+
+    function removeOption(btn) {
+      const list = document.getElementById('option-list');
+      if (list.children.length <= 2) return;
+      btn.closest('.option-row').remove();
+      optCount--;
+      document.getElementById('add-btn').style.display = '';
+      refreshLabels();
+    }
+
+    function refreshLabels() {
+      document.querySelectorAll('#option-list .option-row').forEach((row, i) => {
+        row.querySelector('.option-label').textContent = LABELS[i];
+        row.querySelector('input').placeholder = `Option ${LABELS[i]}`;
+      });
+    }
+
+    // Seed with 2 default option rows
+    addOption(); addOption();
+
+    // ── Create poll ──────────────────────────────────────────────────
+    async function createPoll() {
+      const title       = document.getElementById('title').value.trim();
+      const description = document.getElementById('description').value.trim();
+      const vote_type   = document.querySelector('input[name="vote_type"]:checked').value;
+      const hrs         = parseInt(document.getElementById('hours').value) || 0;
+      const mins        = parseInt(document.getElementById('minutes').value) || 0;
+      const duration_minutes = hrs * 60 + mins;
+      const err = document.getElementById('create-error');
+      err.style.display = 'none';
+
+      if (!title) {
+        err.textContent = 'Please enter a poll question.';
+        err.style.display = 'block';
+        return;
+      }
+
+      let options = [];
+      if (vote_type === 'multiple') {
+        options = Array.from(document.querySelectorAll('#option-list .option-row input'))
+          .map(i => i.value.trim()).filter(Boolean);
+        if (options.length < 2) {
+          err.textContent = 'Please add at least 2 options.';
+          err.style.display = 'block';
+          return;
+        }
+      }
+
+      const btn = document.getElementById('create-btn');
+      btn.disabled = true;
+      btn.textContent = 'Creating…';
+
+      try {
+        const res = await fetch('/api/polls', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, description, vote_type, options, duration_minutes })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+
+        const base = window.location.origin;
+        document.getElementById('success-code').textContent  = data.join_code;
+        document.getElementById('voter-link').value          = `${base}/poll.html?code=${data.join_code}`;
+        document.getElementById('creator-link').value        = `${base}/manage.html?code=${data.join_code}&secret=${data.secret_code}`;
+        document.getElementById('manage-btn').href           = `/manage.html?code=${data.join_code}&secret=${data.secret_code}`;
+
+        document.getElementById('form-view').style.display    = 'none';
+        document.getElementById('success-view').style.display = 'block';
+      } catch (e) {
+        err.textContent = e.message || 'Something went wrong. Please try again.';
+        err.style.display = 'block';
+        btn.disabled = false;
+        btn.textContent = 'Create Poll';
+      }
+    }
+
+    // ── Copy helper ──────────────────────────────────────────────────
+    function copyField(id, btn) {
+      const val = document.getElementById(id).value;
+      navigator.clipboard.writeText(val).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = orig; }, 2000);
+      }).catch(() => {
+        document.getElementById(id).select();
+        document.execCommand('copy');
+      });
+    }
+  </script>
+</body>
+</html>

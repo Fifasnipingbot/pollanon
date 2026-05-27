@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Poll — PollAnon</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a href="/" class="brand">Poll<span>Anon</span></a>
+
+  <!-- ── Secret entry form (fallback if no URL params) ─────────────── -->
+  <div id="entry-view" class="card" style="display:none">
+    <h1>Manage your poll</h1>
+    <p class="subtitle">Enter your poll code and the creator secret you received at creation.</p>
+
+    <div class="form-group">
+      <label for="entry-code">Poll code</label>
+      <input type="text" id="entry-code" placeholder="A3F7" maxlength="4"
+             autocapitalize="characters" autocomplete="off"
+             style="font-family:'Courier New',monospace;font-size:1.3rem;font-weight:700;letter-spacing:0.2em;text-align:center">
+    </div>
+    <div class="form-group">
+      <label for="entry-secret">Creator secret</label>
+      <input type="text" id="entry-secret" placeholder="Paste your creator secret here" autocomplete="off">
+    </div>
+
+    <div id="entry-error" class="alert alert-error" style="display:none"></div>
+
+    <button class="btn btn-primary" onclick="submitEntry()">Continue</button>
+  </div>
+
+  <!-- ── Poll management panel ──────────────────────────────────────── -->
+  <div id="manage-view" class="card" style="display:none">
+    <div id="manage-content"><div class="loading">Loading…</div></div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    let code   = params.get('code')?.toUpperCase() || '';
+    let secret = params.get('secret') || '';
+
+    const BAR_COLORS = ['bar-0','bar-1','bar-2','bar-3','bar-4','bar-5','bar-6','bar-7'];
+    let tickTimer = null;
+    let shareLink = '';
+
+    function esc(s) {
+      return String(s ?? '')
+        .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function fmtRemaining(ms) {
+      if (ms <= 0) return 'closing…';
+      const s = Math.floor(ms / 1000);
+      const m = Math.floor(s / 60);
+      const h = Math.floor(m / 60);
+      const d = Math.floor(h / 24);
+      if (d > 0) return `${d}d ${h % 24}h`;
+      if (h > 0) return `${h}h ${m % 60}m`;
+      if (m > 0) return `${m}m ${s % 60}s`;
+      return `${s}s`;
+    }
+
+    // ── API: load creator view ───────────────────────────────────────
+    async function load() {
+      try {
+        const res = await fetch(`/api/polls/${code}/creator`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ secret_code: secret })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          // Show entry form with error
+          document.getElementById('manage-view').style.display = 'none';
+          document.getElementById('entry-view').style.display  = 'block';
+          const err = document.getElementById('entry-error');
+          err.textContent = data.error || 'Could not verify credentials.';
+          err.style.display = 'block';
+          return;
+        }
+
+        render(data);
+      } catch {
+        document.getElementById('manage-content').innerHTML =
+          '<div class="alert alert-error">Network error. Please refresh and try again.</div>';
+      }
+    }
+
+    // ── Render ───────────────────────────────────────────────────────
+    function render(poll) {
+      document.getElementById('entry-view').style.display  = 'none';
+      document.getElementById('manage-view').style.display = 'block';
+      if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+
+      shareLink = `${location.origin}/poll.html?code=${poll.join_code}`;
+      const content = document.getElementById('manage-content');
+
+      if (poll.status === 'closed') {
+        renderClosed(content, poll);
+      } else {
+        renderOpen(content, poll);
+      }
+    }
+
+    function renderClosed(container, poll) {
+      const bars = poll.options.map((opt, i) => {
+        const r = (poll.breakdown || []).find(b => b.choice === opt) || { count: 0, percent: 0 };
+        const cls = opt === 'Yes' ? 'bar-yes' : opt === 'No' ? 'bar-no' : BAR_COLORS[i % BAR_COLORS.length];
+        return `
+          <div class="result-item">
+            <div class="result-label">
+              <span>${esc(opt)}</span>
+              <span><span class="result-pct">${r.percent}%</span> <span class="result-count">(${r.count})</span></span>
+            </div>
+            <div class="result-bar-bg">
+              <div class="result-bar ${cls}" style="width:0%" data-pct="${r.percent}"></div>
+            </div>
+          </div>`;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="poll-header">
+          <span class="badge badge-closed">Closed</span>
+          <span class="text-sm mono text-muted">${esc(poll.join_code)}</span>
+        </div>
+        <h1>${esc(poll.title)}</h1>
+        ${poll.description ? `<p class="subtitle">${esc(poll.description)}</p>` : ''}
+        <div style="margin-top:1.5rem">${bars}</div>
+        <div class="total-votes">
+          <strong>${poll.total ?? 0}</strong> vote${(poll.total ?? 0) !== 1 ? 's' : ''} total
+        </div>
+        <div class="stack mt-3">
+          <a href="/" class="btn btn-secondary">Back to Home</a>
+        </div>`;
+
+      // Animate bars after paint
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        container.querySelectorAll('.result-bar').forEach(b => { b.style.width = b.dataset.pct + '%'; });
+      }));
+    }
+
+    function renderOpen(container, poll) {
+      const voteCount = poll.total_votes ?? 0;
+      const timerHtml = poll.closes_at
+        ? `<div class="countdown">Auto-closes in <strong id="cd"></strong></div>` : '';
+
+      container.innerHTML = `
+        <div class="poll-header">
+          <span class="badge badge-open">Open</span>
+          <span class="text-sm mono text-muted">${esc(poll.join_code)}</span>
+        </div>
+        <h1>${esc(poll.title)}</h1>
+        ${poll.description ? `<p class="subtitle">${esc(poll.description)}</p>` : ''}
+
+        <div class="alert alert-info mt-2">
+          Results are hidden until the poll is closed.
+          <br><strong>${voteCount}</strong> vote${voteCount !== 1 ? 's' : ''} received so far.
+        </div>
+
+        ${timerHtml}
+
+        <div class="form-group mt-3">
+          <label>Voter link — share with participants</label>
+          <div class="copy-row">
+            <input type="text" id="share-input" value="${esc(shareLink)}" readonly>
+            <button class="btn btn-secondary btn-sm" onclick="copyShareLink(this)">Copy</button>
+          </div>
+        </div>
+
+        <div class="stack">
+          <button class="btn btn-danger" id="close-btn" onclick="closePoll()">Close Poll Now</button>
+          <a href="/" class="btn btn-secondary">Back to Home</a>
+        </div>
+        <p class="text-sm text-muted text-center mt-1">Closing reveals all results — this cannot be undone.</p>`;
+
+      if (poll.closes_at) startCountdown(poll.closes_at);
+    }
+
+    // ── Countdown ────────────────────────────────────────────────────
+    function startCountdown(closesAt) {
+      const tick = () => {
+        const el = document.getElementById('cd');
+        if (!el) { clearInterval(tickTimer); return; }
+        const rem = closesAt - Date.now();
+        el.textContent = fmtRemaining(rem);
+        if (rem <= 0) { clearInterval(tickTimer); setTimeout(load, 1500); }
+      };
+      tick();
+      tickTimer = setInterval(tick, 1000);
+    }
+
+    // ── Close poll ───────────────────────────────────────────────────
+    async function closePoll() {
+      if (!confirm('Close this poll now? All results will become visible to everyone. This cannot be undone.')) return;
+      const btn = document.getElementById('close-btn');
+      btn.disabled = true;
+      btn.textContent = 'Closing…';
+
+      try {
+        const res = await fetch(`/api/polls/${code}/close`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ secret_code: secret })
+        });
+        if (!res.ok) {
+          const d = await res.json();
+          throw new Error(d.error);
+        }
+        load();
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = 'Close Poll Now';
+        alert(e.message || 'Failed to close poll. Please try again.');
+      }
+    }
+
+    // ── Copy share link ──────────────────────────────────────────────
+    function copyShareLink(btn) {
+      navigator.clipboard.writeText(shareLink).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = orig; }, 2000);
+      }).catch(() => {
+        const inp = document.getElementById('share-input');
+        if (inp) { inp.select(); document.execCommand('copy'); }
+      });
+    }
+
+    // ── Entry form submit ────────────────────────────────────────────
+    function submitEntry() {
+      code   = document.getElementById('entry-code').value.trim().toUpperCase();
+      secret = document.getElementById('entry-secret').value.trim();
+      const err = document.getElementById('entry-error');
+      err.style.display = 'none';
+
+      if (!code || !secret) {
+        err.textContent = 'Please fill in both fields.';
+        err.style.display = 'block';
+        return;
+      }
+
+      document.getElementById('entry-view').style.display  = 'none';
+      document.getElementById('manage-view').style.display = 'block';
+      document.getElementById('manage-content').innerHTML  = '<div class="loading">Loading…</div>';
+      load();
+    }
+
+    // ── Init ─────────────────────────────────────────────────────────
+    if (code && secret) {
+      document.getElementById('manage-view').style.display = 'block';
+      load();
+    } else {
+      document.getElementById('entry-view').style.display = 'block';
+    }
+  </script>
+</body>
+</html>

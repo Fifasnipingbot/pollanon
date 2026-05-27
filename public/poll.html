@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vote — PollAnon</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a href="/" class="brand">Poll<span>Anon</span></a>
+
+  <div class="card">
+    <div id="loading" class="loading">Loading poll…</div>
+
+    <div id="error-view" style="display:none">
+      <div class="alert alert-error" id="error-msg"></div>
+      <a href="/" class="btn btn-secondary mt-2">Back to Home</a>
+    </div>
+
+    <div id="poll-view" style="display:none"></div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const code   = params.get('code')?.toUpperCase();
+
+    const BAR_COLORS = ['bar-0','bar-1','bar-2','bar-3','bar-4','bar-5','bar-6','bar-7'];
+    let selected = null;
+    let tickTimer = null;
+
+    // ── Tiny HTML escape ─────────────────────────────────────────────
+    function esc(s) {
+      return String(s ?? '')
+        .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // ── localStorage vote tracking ───────────────────────────────────
+    function hasVoted()     { return !!localStorage.getItem(`voted_${code}`); }
+    function markVoted(ch)  { localStorage.setItem(`voted_${code}`, ch); }
+
+    // ── Countdown formatter ──────────────────────────────────────────
+    function fmtRemaining(ms) {
+      if (ms <= 0) return 'closing…';
+      const s = Math.floor(ms / 1000);
+      const m = Math.floor(s / 60);
+      const h = Math.floor(m / 60);
+      const d = Math.floor(h / 24);
+      if (d > 0) return `${d}d ${h % 24}h`;
+      if (h > 0) return `${h}h ${m % 60}m`;
+      if (m > 0) return `${m}m ${s % 60}s`;
+      return `${s}s`;
+    }
+
+    // ── Error display ────────────────────────────────────────────────
+    function showError(msg) {
+      document.getElementById('loading').style.display  = 'none';
+      document.getElementById('error-msg').textContent  = msg;
+      document.getElementById('error-view').style.display = 'block';
+    }
+
+    // ── Results view ─────────────────────────────────────────────────
+    function renderResults(poll) {
+      const bars = poll.options.map((opt, i) => {
+        const r = (poll.breakdown || []).find(b => b.choice === opt) || { count: 0, percent: 0 };
+        const cls = opt === 'Yes' ? 'bar-yes' : opt === 'No' ? 'bar-no' : BAR_COLORS[i % BAR_COLORS.length];
+        return `
+          <div class="result-item">
+            <div class="result-label">
+              <span>${esc(opt)}</span>
+              <span><span class="result-pct">${r.percent}%</span> <span class="result-count">(${r.count})</span></span>
+            </div>
+            <div class="result-bar-bg">
+              <div class="result-bar ${cls}" style="width:0%" data-pct="${r.percent}"></div>
+            </div>
+          </div>`;
+      }).join('');
+
+      return `
+        <div class="poll-header">
+          <span class="badge badge-closed">Closed</span>
+          <span class="text-sm mono text-muted">${esc(poll.join_code)}</span>
+        </div>
+        <h1>${esc(poll.title)}</h1>
+        ${poll.description ? `<p class="subtitle">${esc(poll.description)}</p>` : ''}
+        <div style="margin-top:1.5rem">${bars}</div>
+        <div class="total-votes">
+          <strong>${poll.total ?? 0}</strong> vote${(poll.total ?? 0) !== 1 ? 's' : ''} total
+        </div>`;
+    }
+
+    // ── Voting view ──────────────────────────────────────────────────
+    function renderVoting(poll) {
+      const voted = hasVoted();
+
+      let optionsHtml = '';
+      if (poll.vote_type === 'yes_no') {
+        optionsHtml = `
+          <div class="yes-no-grid" id="options">
+            <button class="vote-btn yes-btn" data-choice="Yes" onclick="pick(this)">Yes</button>
+            <button class="vote-btn no-btn"  data-choice="No"  onclick="pick(this)">No</button>
+          </div>`;
+      } else {
+        const btns = poll.options.map(opt =>
+          `<button class="vote-btn" data-choice="${esc(opt)}" onclick="pick(this)">${esc(opt)}</button>`
+        ).join('');
+        optionsHtml = `<div class="vote-options" id="options">${btns}</div>`;
+      }
+
+      const timerHtml = poll.closes_at
+        ? `<div class="countdown">Closes in <strong id="cd"></strong></div>` : '';
+
+      if (voted) {
+        return `
+          <div class="poll-header">
+            <span class="badge badge-open">Open</span>
+            <span class="text-sm mono text-muted">${esc(poll.join_code)}</span>
+          </div>
+          <h1>${esc(poll.title)}</h1>
+          ${poll.description ? `<p class="subtitle">${esc(poll.description)}</p>` : ''}
+          <div class="alert alert-info mt-2">
+            Your vote has been recorded. Results will be revealed when the poll closes.
+          </div>
+          ${timerHtml}`;
+      }
+
+      return `
+        <div class="poll-header">
+          <span class="badge badge-open">Open</span>
+          <span class="text-sm mono text-muted">${esc(poll.join_code)}</span>
+        </div>
+        <h1>${esc(poll.title)}</h1>
+        ${poll.description ? `<p class="subtitle">${esc(poll.description)}</p>` : ''}
+        <div style="margin:1.25rem 0">${optionsHtml}</div>
+        <button class="btn btn-primary" id="submit-btn" onclick="submitVote()" disabled>Submit vote</button>
+        ${timerHtml}`;
+    }
+
+    // ── Option selection ─────────────────────────────────────────────
+    function pick(btn) {
+      selected = btn.dataset.choice;
+      document.querySelectorAll('#options .vote-btn').forEach(b => {
+        b.classList.toggle('selected', b === btn);
+      });
+      const sb = document.getElementById('submit-btn');
+      if (sb) sb.disabled = false;
+    }
+
+    // ── Submit vote ──────────────────────────────────────────────────
+    async function submitVote() {
+      if (!selected) return;
+      const btn = document.getElementById('submit-btn');
+      btn.disabled = true;
+      btn.textContent = 'Submitting…';
+
+      try {
+        const res = await fetch(`/api/polls/${code}/vote`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ choice: selected })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+
+        markVoted(selected);
+        loadAndRender();
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = 'Submit vote';
+        const view = document.getElementById('poll-view');
+        let existing = view.querySelector('.vote-error');
+        if (!existing) {
+          existing = document.createElement('div');
+          existing.className = 'alert alert-error mt-2 vote-error';
+          view.appendChild(existing);
+        }
+        existing.textContent = e.message || 'Could not submit your vote. Please try again.';
+      }
+    }
+
+    // ── Countdown ticker ─────────────────────────────────────────────
+    function startCountdown(closesAt) {
+      if (tickTimer) clearInterval(tickTimer);
+      const tick = () => {
+        const el = document.getElementById('cd');
+        if (!el) { clearInterval(tickTimer); return; }
+        const rem = closesAt - Date.now();
+        el.textContent = fmtRemaining(rem);
+        if (rem <= 0) { clearInterval(tickTimer); setTimeout(loadAndRender, 1500); }
+      };
+      tick();
+      tickTimer = setInterval(tick, 1000);
+    }
+
+    // ── Animate result bars ──────────────────────────────────────────
+    function animateBars() {
+      // Small delay so CSS transition fires after element paint
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          document.querySelectorAll('.result-bar').forEach(bar => {
+            bar.style.width = bar.dataset.pct + '%';
+          });
+        });
+      });
+    }
+
+    // ── Main load ────────────────────────────────────────────────────
+    async function loadAndRender() {
+      try {
+        const res = await fetch(`/api/polls/${code}`);
+        if (!res.ok) { showError('Poll not found. Check the code and try again.'); return; }
+        const poll = await res.json();
+
+        document.getElementById('loading').style.display = 'none';
+        const view = document.getElementById('poll-view');
+        view.style.display = 'block';
+
+        if (poll.status === 'closed') {
+          view.innerHTML = renderResults(poll);
+          animateBars();
+        } else {
+          view.innerHTML = renderVoting(poll);
+          if (poll.closes_at) startCountdown(poll.closes_at);
+        }
+      } catch {
+        showError('Something went wrong. Please try again.');
+      }
+    }
+
+    if (!code) {
+      showError('No poll code provided. Please go back and enter a valid code.');
+    } else {
+      loadAndRender();
+    }
+  </script>
+</body>
+</html>

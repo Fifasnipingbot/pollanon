@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PollAnon — Anonymous Group Polling</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a href="/" class="brand">Poll<span>Anon</span></a>
+
+  <div class="card">
+    <h1>Join a poll</h1>
+    <p class="subtitle">Enter the 4-character code shared with you.</p>
+
+    <div class="form-group">
+      <label for="join-code">Poll code</label>
+      <input
+        type="text" id="join-code"
+        placeholder="e.g. A3F7"
+        maxlength="4"
+        autocomplete="off"
+        autocapitalize="characters"
+        spellcheck="false"
+        style="font-family:'Courier New',monospace;font-size:1.4rem;font-weight:700;letter-spacing:0.2em;text-align:center"
+      >
+    </div>
+
+    <div id="join-error" class="alert alert-error mt-1" style="display:none"></div>
+
+    <button class="btn btn-primary mt-1" id="join-btn" onclick="joinPoll()">Join Poll</button>
+
+    <div class="divider">or</div>
+
+    <a href="/create.html" class="btn btn-outline">Create a New Poll</a>
+
+    <p class="text-center text-sm text-muted mt-3">
+      Already have a creator link?
+      <a href="/manage.html" style="color:#4f46e5;text-decoration:none">Manage my poll →</a>
+    </p>
+  </div>
+
+  <script>
+    const input = document.getElementById('join-code');
+
+    input.addEventListener('input', () => {
+      input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    });
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') joinPoll(); });
+
+    async function joinPoll() {
+      const code = input.value.trim();
+      const err  = document.getElementById('join-error');
+      err.style.display = 'none';
+
+      if (code.length !== 4) {
+        err.textContent = 'Please enter a 4-character code.';
+        err.style.display = 'block';
+        return;
+      }
+
+      const btn = document.getElementById('join-btn');
+      btn.disabled = true;
+      btn.textContent = 'Looking up…';
+
+      try {
+        const res = await fetch(`/api/polls/${code}`);
+        if (!res.ok) throw new Error();
+        window.location.href = `/poll.html?code=${code}`;
+      } catch {
+        err.textContent = 'Poll not found. Double-check the code and try again.';
+        err.style.display = 'block';
+        btn.disabled = false;
+        btn.textContent = 'Join Poll';
+      }
+    }
+  </script>
+</body>
+</html>
