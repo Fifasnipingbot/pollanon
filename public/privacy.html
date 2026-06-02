@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy — PollAnon</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a href="/" class="brand">Poll<span>Anon</span></a>
+
+  <div class="card card-prose">
+    <h1>Privacy Policy</h1>
+    <p class="subtitle">Last updated: June 2026</p>
+
+    <h2>1. What data we collect</h2>
+    <p>
+      When you create a poll, we store the poll title, optional description, vote options, and the
+      timestamps associated with it. When you vote, we store your choice and your IP address.
+      No names, email addresses, or account details are ever required or collected.
+    </p>
+
+    <h2>2. Why we collect it</h2>
+    <p>
+      <strong>IP addresses</strong> are recorded solely to enforce the one-vote-per-person rule and
+      to prevent vote manipulation or abuse. They are never used for advertising, tracking, or
+      profiling.
+    </p>
+    <p>
+      <strong>Vote choices and poll content</strong> are stored so results can be tallied and
+      displayed when the poll closes.
+    </p>
+    <p>
+      <strong>localStorage</strong> is used in your browser to remember that you have already voted
+      on a given poll, so you are not asked to vote again on the same device. No cookies are used.
+    </p>
+
+    <h2>3. How long data is kept</h2>
+    <p>
+      Poll data (title, options, votes, and associated IP addresses) is retained for as long as
+      the poll exists in our database. We do not currently offer a self-service deletion tool;
+      contact us at the address below to request removal of your poll or associated data.
+    </p>
+
+    <h2>4. Data sharing</h2>
+    <p>
+      We do not sell, rent, or share your data with any third parties. Data is not used for
+      advertising and is not disclosed to any analytics or marketing services.
+    </p>
+
+    <h2>5. Data security</h2>
+    <p>
+      Data is stored in a PostgreSQL database. Poll results are kept private until the creator
+      closes the poll. Creator access is protected by a randomly generated secret code that only
+      the creator receives at poll creation.
+    </p>
+
+    <h2>6. Your rights</h2>
+    <p>
+      Depending on your jurisdiction you may have the right to access, correct, or delete personal
+      data we hold about you. To exercise any of these rights, please contact us by email.
+    </p>
+
+    <h2>7. Contact</h2>
+    <p>
+      For privacy-related questions or data removal requests, email us at
+      <a href="mailto:privacy@pollanon.app">privacy@pollanon.app</a>.
+    </p>
+
+    <div class="stack mt-3">
+      <a href="/" class="btn btn-secondary">Back to Home</a>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <a href="/privacy.html">Privacy Policy</a>
+  </footer>
+
+  <div id="consent-banner" class="consent-banner" style="display:none">
+    <p>
+      This site uses localStorage to remember your vote and prevent duplicates.
+      <a href="/privacy.html">Learn more</a>
+    </p>
+    <button class="consent-banner-btn" onclick="dismissConsent()">I understand</button>
+  </div>
+  <script>
+    if (!localStorage.getItem('consent_dismissed')) {
+      document.getElementById('consent-banner').style.display = 'flex';
+    }
+    function dismissConsent() {
+      localStorage.setItem('consent_dismissed', '1');
+      document.getElementById('consent-banner').style.display = 'none';
+    }
+  </script>
+</body>
+</html>

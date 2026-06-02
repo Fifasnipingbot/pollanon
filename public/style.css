@@ -339,3 +339,55 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
 
 /* ── Warning label ─────────────────────────────────────────────────────── */
 .label-warning { color: #dc2626; font-size: 0.75rem; font-weight: 500; }
+
+/* ── Site footer ────────────────────────────────────────────────────────── */
+.site-footer {
+  margin-top: 1.75rem;
+  font-size: 0.8125rem;
+  color: #9ca3af;
+  text-align: center;
+}
+.site-footer a { color: #9ca3af; text-decoration: none; }
+.site-footer a:hover { color: #4f46e5; text-decoration: underline; }
+
+/* ── Privacy policy page ────────────────────────────────────────────────── */
+.card-prose { max-width: 560px; }
+.card-prose h1 { margin-bottom: 0.5rem; }
+.card-prose h2 { margin-top: 1.5rem; margin-bottom: 0.5rem; font-size: 1rem; color: #374151; }
+.card-prose p  { font-size: 0.9rem; line-height: 1.65; color: #4b5563; margin-bottom: 0.75rem; }
+.card-prose a  { color: #4f46e5; }
+
+/* ── Consent banner ─────────────────────────────────────────────────────── */
+.consent-banner {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #1a1a2e;
+  color: #e5e7eb;
+  padding: 0.875rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  z-index: 999;
+  box-shadow: 0 -2px 12px rgba(0,0,0,0.18);
+}
+.consent-banner p { margin: 0; line-height: 1.5; }
+.consent-banner a { color: #a5b4fc; }
+.consent-banner-btn {
+  background: #4f46e5;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 0.45rem 1rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: inherit;
+  flex-shrink: 0;
+}
+.consent-banner-btn:hover { background: #4338ca; }

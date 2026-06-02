@@ -75,5 +75,26 @@
       }
     }
   </script>
+
+  <footer class="site-footer">
+    <a href="/privacy.html">Privacy Policy</a>
+  </footer>
+
+  <div id="consent-banner" class="consent-banner" style="display:none">
+    <p>
+      This site uses localStorage to remember your vote and prevent duplicates.
+      <a href="/privacy.html">Learn more</a>
+    </p>
+    <button class="consent-banner-btn" onclick="dismissConsent()">I understand</button>
+  </div>
+  <script>
+    if (!localStorage.getItem('consent_dismissed')) {
+      document.getElementById('consent-banner').style.display = 'flex';
+    }
+    function dismissConsent() {
+      localStorage.setItem('consent_dismissed', '1');
+      document.getElementById('consent-banner').style.display = 'none';
+    }
+  </script>
 </body>
 </html>
